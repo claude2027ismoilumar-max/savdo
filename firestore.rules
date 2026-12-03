@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null; }
+    function mpath(s) { return /databases/$(db)/documents/shops/$(s)/members/$(request.auth.uid); }
+    function isMem(s) { return signed() && exists(mpath(s)); }
+    function isOwner(s) { return isMem(s) && get(mpath(s)).data.role == 'owner'; }
+    function ipath(c) { return /databases/$(db)/documents/invites/$(c); }
+
+    match /invites/{code} {
+      allow get: if signed();
+      allow create: if signed() && isOwner(request.resource.data.shop);
+      allow delete: if signed() && isOwner(resource.data.shop);
+    }
+
+    match /shops/{s} {
+      allow get: if isMem(s);
+      allow create: if signed() && request.resource.data.owner == request.auth.uid;
+      allow update: if isOwner(s);
+
+      match /members/{u} {
+        allow read: if isMem(s);
+        allow create, update: if signed() && u == request.auth.uid
+          && request.resource.data.role in ['owner', 'seller']
+          && (
+            (request.resource.data.role == 'owner'
+              && get(/databases/$(db)/documents/shops/$(s)).data.owner == request.auth.uid)
+            || (request.resource.data.code is string
+              && request.resource.data.code.size() > 0
+              && exists(ipath(request.resource.data.code))
+              && get(ipath(request.resource.data.code)).data.shop == s
+              && get(ipath(request.resource.data.code)).data.role == request.resource.data.role)
+          );
+        allow delete: if isOwner(s) || (signed() && u == request.auth.uid);
+      }
+
+      match /meta/{d} {
+        allow read, write: if isOwner(s);
+      }
+
+      match /{col}/{id} {
+        allow read, write: if isMem(s)
+          && col in ['items', 'sales', 'customers', 'debtPays', 'expenses', 'suppliers', 'purchases', 'supPays'];
+      }
+    }
+  }
+}

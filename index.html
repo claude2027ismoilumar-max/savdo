@@ -150,15 +150,18 @@ const PRESETS=[['S–XXL',['S','M','L','XL','XXL']],['44–54',['44','46','48','
 
 /* ---------- Saqlash (IndexedDB) ---------- */
 const EMPTY=()=>({v:1,items:[],sales:[],customers:[],debtPays:[],expenses:[],suppliers:[],purchases:[],supPays:[],settings:{shop:'',seller:''}});
-let DB,dbh=null,saveT;
+let DB,dbh=null,saveT,SHOP=null,LOCAL=null;
+const isSeller=()=>!!(SHOP&&SHOP.role==='seller');
 function idbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open('savdo',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function load(){
   let d=null;
   try{dbh=await idbOpen();d=await new Promise(res=>{const g=dbh.transaction('kv').objectStore('kv').get('db');g.onsuccess=()=>res(g.result||null);g.onerror=()=>res(null)})}catch(e){dbh=null}
   if(!d){try{d=JSON.parse(localStorage.getItem('savdo.db')||'null')}catch(e){}}
   DB=Object.assign(EMPTY(),d||{});DB.settings=Object.assign({shop:'',seller:''},DB.settings||{});
+  try{SHOP=JSON.parse(localStorage.getItem('savdo.shop')||'null')}catch(e){SHOP=null}
+  if(SHOP){LOCAL=DB;DB=EMPTY();DB.settings={shop:SHOP.shopName||'',seller:SHOP.name||''}}
 }
-function saveNow(){clearTimeout(saveT);try{if(dbh){dbh.transaction('kv','readwrite').objectStore('kv').put(DB,'db')}else localStorage.setItem('savdo.db',JSON.stringify(DB))}catch(e){toast('⚠️ Saqlab bo\'lmadi: xotira to\'lgan bo\'lishi mumkin')}}
+function saveNow(){clearTimeout(saveT);if(SHOP){cloudPush();return}try{if(dbh){dbh.transaction('kv','readwrite').objectStore('kv').put(DB,'db')}else localStorage.setItem('savdo.db',JSON.stringify(DB))}catch(e){toast('⚠️ Saqlab bo\'lmadi: xotira to\'lgan bo\'lishi mumkin')}}
 function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,120)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});
 window.addEventListener('pagehide',saveNow);
@@ -195,6 +198,8 @@ function readParty(root){const s=$('[data-party]',root);if(!s||!s.value)return '
 let tab='sell',fCat='',q='',cart=[],debtSeg='c',period='today';
 const TITLES={sell:'Sotuv',items:'Tovarlar',debts:'Qarzlar',report:'Hisobot',more:'Boshqa'};
 function render(){
+  if(isSeller()&&tab==='report')tab='sell';
+  $('nav [data-t="report"]').style.display=isSeller()?'none':'';
   $('#hT').textContent=TITLES[tab];
   const td=salesIn(day0());
   $('#hSub').textContent=(DB.settings.shop||"Bozor do'koni")+' · bugun '+td.length+' ta savdo, '+som(td.reduce((a,s)=>a+s.total,0));
@@ -207,7 +212,7 @@ $$('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;window.scrollTo(0,0);
 function catChips(){const used=new Set(DB.items.map(i=>i.cat));return `<div class="chips"><button class="chip ${!fCat?'on':''}" data-c="">Hammasi</button>${CATS.filter(c=>used.has(c[0])).map(c=>`<button class="chip ${fCat===c[0]?'on':''}" data-c="${c[0]}">${c[2]} ${c[1]}</button>`).join('')}</div>`}
 function bindTop(m,fill){const i=$('#q',m);i.oninput=()=>{q=i.value;fill()};$$('[data-c]',m).forEach(b=>b.onclick=()=>{fCat=b.dataset.c;$$('[data-c]',m).forEach(x=>x.classList.toggle('on',x===b));fill()})}
 const filtItems=()=>{const s=q.trim().toLowerCase();return DB.items.filter(i=>(!fCat||i.cat===fCat)&&(!s||i.name.toLowerCase().includes(s))).sort((a,b)=>(itemQty(b)>0)-(itemQty(a)>0)||a.name.localeCompare(b.name))};
-const noItems=()=>DB.items.length?`<div class="empty"><b>🔍</b>Hech narsa topilmadi</div>`:`<div class="empty"><b>👕</b>Hali tovar qo'shilmagan.<button class="btn" data-newitem>+ Birinchi tovarni qo'shish</button></div>`;
+const noItems=()=>DB.items.length?`<div class="empty"><b>🔍</b>Hech narsa topilmadi</div>`:`<div class="empty"><b>👕</b>Hali tovar qo'shilmagan.${isSeller()?'<div>Egasi tovar qo\'shishi kerak</div>':'<button class="btn" data-newitem>+ Birinchi tovarni qo\'shish</button>'}</div>`;
 function bindNew(m){$$('[data-newitem]',m).forEach(b=>b.onclick=()=>itemForm())}
 
 /* ---------- SOTUV ---------- */
@@ -224,7 +229,7 @@ function pick(it){
   <label>O'lcham / rang</label><div class="chips wrap">${vs.map(v=>`<button class="chip ${v.id===vid?'on':''}" data-v="${v.id}" ${avail(v)<=0?'disabled':''}>${esc(vLabel(v))} <span class="mut">${avail(v)} ta</span></button>`).join('')}</div>
   ${it.whole?`<div class="seg"><button data-m="ch" class="on">Chakana · ${fmt(it.price)}</button><button data-m="ul">Ulgurji · ${fmt(it.whole)}</button></div>`:''}
   <div class="row"><div><label>Soni</label><div class="step"><button data-d="-1">−</button><input id="pq" inputmode="numeric" value="1"><button data-d="1">+</button></div></div><div><label>Narxi (1 dona)</label><input id="pp" class="money" inputmode="numeric" value="${fmt(it.price)}"></div></div>
-  <div class="mut" style="margin-top:8px">Jami: <b id="ptot"></b> ${it.cost?`<span id="pft"></span>`:''}</div>
+  <div class="mut" style="margin-top:8px">Jami: <b id="ptot"></b> ${it.cost&&!isSeller()?`<span id="pft"></span>`:''}</div>
   <button class="btn" id="add">🛒 Savatga qo'shish</button>`);
   const qI=$('#pq',sh),pI=$('#pp',sh);
   const upd=()=>{const qq=num(qI.value),pp=num(pI.value);$('#ptot',sh).textContent=som(qq*pp);const f=$('#pft',sh);if(f){const pr=(pp-it.cost)*qq;f.innerHTML=` · foyda <b class="${pr<0?'bad':'ok'}">${som(pr)}</b>`}};
@@ -262,7 +267,7 @@ function checkout(){
     for(const l of cart){const it=byId(l.itemId),v=it&&it.variants.find(x=>x.id===l.varId);if(!v||(+v.qty||0)<inCart(l.varId))return toast(`${esc(l.name)}: omborda yetarli emas`)}
     const t=total();let custId='',paid=t;
     if(pay==='qarz'){custId=readParty($('#pp',sh));if(!custId)return toast('Qarzga olgan odamni tanlang yoki ismini yozing');paid=Math.min(t,num($('#paid',sh).value))}
-    const sale={id:uid(),date:Date.now(),lines:cart.map(l=>({...l})),sub:sub(),discount:sub()-t,total:t,pay,paid,custId,seller:DB.settings.seller||''};
+    const sale={id:uid(),date:Date.now(),lines:cart.map(l=>({...l})),sub:sub(),discount:sub()-t,total:t,pay,paid,custId,seller:SHOP?SHOP.name||'':DB.settings.seller||'',sellerUid:SHOP&&FB?FB.uid:''};
     applyStock(sale.lines,-1);DB.sales.push(sale);cart=[];save();vib([20,40,20]);closeSheet(sh);render();
     toast(`✓ Sotildi · ${som(t)}`,()=>{applyStock(sale.lines,1);DB.sales=DB.sales.filter(s=>s!==sale);save();render()});
   };
@@ -272,8 +277,8 @@ function applyStock(lines,sign){for(const l of lines){const it=byId(l.itemId),v=
 /* ---------- TOVARLAR ---------- */
 function rItems(m){
   const all=DB.items,tq=all.reduce((a,i)=>a+itemQty(i),0),val=all.reduce((a,i)=>a+itemQty(i)*(+i.cost||0),0),lows=all.filter(isLow).length;
-  m.innerHTML=`<div class="kpis"><div class="kpi"><div class="mut">Omborda</div><div class="v">${fmt(tq)} dona</div><div class="mut">${all.length} xil tovar</div></div><div class="kpi"><div class="mut">Ombor qiymati</div><div class="v">${fmt(val)}</div><div class="mut ${lows?'low':''}">${lows?lows+' ta tovar kam qoldi':"tannarxda, so'm"}</div></div></div>
-  <button class="btn" data-newitem style="margin:0 0 8px">+ Yangi tovar qo'shish</button>
+  m.innerHTML=`<div class="kpis"><div class="kpi"><div class="mut">Omborda</div><div class="v">${fmt(tq)} dona</div><div class="mut">${all.length} xil tovar</div></div>${isSeller()?`<div class="kpi"><div class="mut">Kam qolgan</div><div class="v ${lows?'low':''}">${lows} xil</div><div class="mut">tovar</div></div>`:`<div class="kpi"><div class="mut">Ombor qiymati</div><div class="v">${fmt(val)}</div><div class="mut ${lows?'low':''}">${lows?lows+' ta tovar kam qoldi':"tannarxda, so'm"}</div></div>`}</div>
+  ${isSeller()?'':`<button class="btn" data-newitem style="margin:0 0 8px">+ Yangi tovar qo'shish</button>`}
   <input id="q" type="search" placeholder="🔍 Tovar qidirish..." value="${esc(q)}">${catChips()}<div id="lst"></div>`;
   const fill=()=>{const items=filtItems().sort((a,b)=>isLow(b)-isLow(a));$('#lst',m).innerHTML=items.length?`<div class="card list" style="padding:2px 14px">${items.map(it=>{const n=itemQty(it);return `<div class="li tap" data-id="${it.id}"><div class="th">${thumb(it)}</div><div class="grow"><div class="ttl">${esc(it.name)}</div><div class="mut">${catOf(it.cat)[1]} · ${fmt(it.price)} so'm</div></div><div class="r"><b class="${n<=0?'bad':isLow(it)?'low':''}">${n} ta</b>${n<=0?'<div><span class="badge b">tugadi</span></div>':isLow(it)?'<div><span class="badge w">kam</span></div>':''}</div></div>`}).join('')}</div>`:noItems();$$('[data-id]',m).forEach(b=>b.onclick=()=>itemSheet(byId(b.dataset.id)));bindNew($('#lst',m))};
   bindNew(m);bindTop(m,fill);fill();
@@ -281,10 +286,11 @@ function rItems(m){
 function itemSheet(it){
   const sold=liveSales().flatMap(s=>s.lines.filter(l=>l.itemId===it.id)),soldQ=sold.reduce((a,l)=>a+l.qty,0),soldP=sold.reduce((a,l)=>a+(l.price-(+l.cost||0))*l.qty,0);
   const sh=sheet(`${it.photo?`<img class="hero" src="${it.photo}" alt="">`:''}<h2>${esc(it.name)}</h2><div class="mut" style="margin:-6px 0 10px">${catOf(it.cat)[2]} ${catOf(it.cat)[1]}</div>
-  <div class="kpis"><div class="kpi"><div class="mut">Olingan narx</div><div class="v">${fmt(it.cost)}</div></div><div class="kpi"><div class="mut">Sotish narxi</div><div class="v">${fmt(it.price)}</div>${it.whole?`<div class="mut">ulgurji: ${fmt(it.whole)}</div>`:''}</div>
-  <div class="kpi"><div class="mut">1 donadan foyda</div><div class="v ${it.price-it.cost<0?'bad':'ok'}">${fmt(it.price-it.cost)}</div></div><div class="kpi"><div class="mut">Jami sotilgan</div><div class="v">${soldQ} ta</div><div class="mut">foyda: ${fmt(soldP)}</div></div></div>
+  ${isSeller()?`<div class="kpis"><div class="kpi"><div class="mut">Sotish narxi</div><div class="v">${fmt(it.price)}</div>${it.whole?`<div class="mut">ulgurji: ${fmt(it.whole)}</div>`:''}</div><div class="kpi"><div class="mut">Jami sotilgan</div><div class="v">${soldQ} ta</div></div></div>`:`<div class="kpis"><div class="kpi"><div class="mut">Olingan narx</div><div class="v">${fmt(it.cost)}</div></div><div class="kpi"><div class="mut">Sotish narxi</div><div class="v">${fmt(it.price)}</div>${it.whole?`<div class="mut">ulgurji: ${fmt(it.whole)}</div>`:''}</div>
+  <div class="kpi"><div class="mut">1 donadan foyda</div><div class="v ${it.price-it.cost<0?'bad':'ok'}">${fmt(it.price-it.cost)}</div></div><div class="kpi"><div class="mut">Jami sotilgan</div><div class="v">${soldQ} ta</div><div class="mut">foyda: ${fmt(soldP)}</div></div></div>`}
   <div class="card list" style="padding:2px 14px">${it.variants.map(v=>`<div class="li"><div class="grow">${esc(vLabel(v))}</div><b class="${v.qty<=0?'bad':''}">${v.qty} ta</b></div>`).join('')}<div class="li"><div class="grow"><b>Jami</b>${it.min?`<div class="mut">${it.min} tadan kam qolsa ogohlantiradi</div>`:''}</div><b class="${isLow(it)?'low':''}">${itemQty(it)} ta</b></div></div>
-  <button class="btn" id="kir">📦 Tovar keldi (kirim)</button><div class="tbtn"><button class="btn sec" id="ed">✏️ Tahrirlash</button><button class="btn bad" id="del">🗑 O'chirish</button></div>`);
+  ${isSeller()?'':`<button class="btn" id="kir">📦 Tovar keldi (kirim)</button><div class="tbtn"><button class="btn sec" id="ed">✏️ Tahrirlash</button><button class="btn bad" id="del">🗑 O'chirish</button></div>`}`);
+  if(isSeller())return;
   $('#kir',sh).onclick=()=>{closeSheet(sh);kirim(it)};
   $('#ed',sh).onclick=()=>{closeSheet(sh);itemForm(it)};
   $('#del',sh).onclick=()=>{if(!confirm(`"${it.name}" o'chirilsinmi? (Savdo tarixi saqlanib qoladi)`))return;const i=DB.items.indexOf(it);DB.items.splice(i,1);save();closeSheet(sh);render();toast("Tovar o'chirildi",()=>{DB.items.splice(i,0,it);save();render()})};
@@ -348,9 +354,10 @@ function kirim(it){
 
 /* ---------- QARZLAR ---------- */
 function rDebts(m){
+  if(isSeller())debtSeg='c';
   const isC=debtSeg==='c',arr=isC?DB.customers:DB.suppliers,bal=isC?custBal:supBal;
   const list=arr.map(p=>({p,b:bal(p)})).sort((a,b)=>b.b-a.b||a.p.name.localeCompare(b.p.name)),sum=list.reduce((a,x)=>a+Math.max(0,x.b),0),cnt=list.filter(x=>x.b>0).length;
-  m.innerHTML=`<div class="seg"><button data-s="c" class="${isC?'on':''}">👥 Mijozlar qarzi</button><button data-s="s" class="${!isC?'on':''}">🚚 Optomchilarga qarzim</button></div>
+  m.innerHTML=`<div class="seg" ${isSeller()?'style="display:none"':''}><button data-s="c" class="${isC?'on':''}">👥 Mijozlar qarzi</button><button data-s="s" class="${!isC?'on':''}">🚚 Optomchilarga qarzim</button></div>
   <div class="kpi main" style="margin-bottom:10px"><div class="mut">${isC?'Mijozlar sizga qarz':"Siz optomchilarga qarzsiz"}</div><div class="v">${som(sum)}</div><div class="mut">${cnt} kishi</div></div>
   <button class="btn sec" id="np" style="margin:0 0 10px">+ ${isC?'Mijoz':'Optomchi'} qo'shish</button>
   ${list.length?`<div class="card list" style="padding:2px 14px">${list.map(({p,b})=>`<div class="li tap" data-id="${p.id}"><div class="th">${isC?'👤':'🚚'}</div><div class="grow"><div class="ttl">${esc(p.name)}</div><div class="mut">${esc(p.phone||'telefon yozilmagan')}</div></div><div class="r"><b class="${b>0?'bad':'ok'}">${b>0?fmt(b):b<0?'+'+fmt(-b):'0'}</b><div class="mut">${b>0?'qarz':b<0?'ortiqcha':'yopilgan'}</div></div></div>`).join('')}</div>`:`<div class="empty"><b>📒</b>${isC?"Qarzga savdo qilsangiz, mijozlar shu yerda ko'rinadi":"Optomchidan nasiyaga tovar olsangiz, shu yerda ko'rinadi"}</div>`}`;
@@ -373,9 +380,10 @@ function custSheet(c){
   <button class="btn" id="pay">💰 Qarzini to'ladi</button>
   ${c.phone?`<div class="tbtn">${b>0?`<a class="btn sec" href="${smsLink(c.phone,msg)}">✉️ SMS eslatma</a>`:''}<a class="btn sec" href="${telLink(c.phone)}">📞 Qo'ng'iroq</a></div>`:''}
   <h3 style="margin:18px 0 4px">Tarix</h3>${ev.length?`<div class="card list" style="padding:2px 14px">${ev.map(e=>`<div class="li"><div class="grow"><div class="ttl" style="white-space:normal">${e.t}</div><div class="mut">${dstr(e.d)} ${tstr(e.d)}${e.s?' · '+e.s:''}</div></div><b class="r ${e.v>0?'bad':'ok'}">${e.v>0?'+':'−'}${fmt(Math.abs(e.v))}</b></div>`).join('')}</div>`:'<div class="mut">Hali yozuv yo\'q</div>'}
-  <div class="tbtn"><button class="btn sec sm" id="ed">✏️ Tahrirlash</button><button class="btn bad sm" id="dl">🗑 O'chirish</button></div>`);
+  <div class="tbtn"><button class="btn sec sm" id="ed">✏️ Tahrirlash</button>${isSeller()?'':`<button class="btn bad sm" id="dl">🗑 O'chirish</button>`}</div>`);
   $('#pay',sh).onclick=()=>moneySheet("💰 Qarz to'lovi: "+esc(c.name),b,(a,n)=>{DB.debtPays.push({id:uid(),custId:c.id,amount:a,note:n,date:Date.now()});closeSheet(sh);render();toast(`✓ ${som(a)} qabul qilindi`)});
   $('#ed',sh).onclick=()=>{closeSheet(sh);partyForm('c',c)};
+  if(isSeller())return;
   $('#dl',sh).onclick=()=>{if(Math.abs(b)>0)return toast("Qarzi yopilmaguncha o'chirib bo'lmaydi");if(!confirm(c.name+" o'chirilsinmi?"))return;DB.customers=DB.customers.filter(x=>x!==c);save();closeSheet(sh);render()};
 }
 function supSheet(s){
@@ -426,9 +434,10 @@ function rReport(m){
 function rMore(m){
   const mi=(id,ic,t,s)=>`<div class="li tap" id="${id}"><div class="th">${ic}</div><div class="grow"><div class="ttl">${t}</div><div class="mut">${s}</div></div><span class="mut">›</span></div>`;
   const mexp=DB.expenses.filter(e=>e.date>=new Date(new Date().getFullYear(),new Date().getMonth(),1).getTime()).reduce((a,e)=>a+e.amount,0);
-  m.innerHTML=`<div class="card list menu" style="padding:2px 14px">${mi('mExp','💸','Xarajatlar',`Shu oy: ${som(mexp)}`)}${mi('mHist','🧾','Savdo tarixi',`${liveSales().length} ta sotuv · qaytarish shu yerda`)}${mi('mSet','⚙️',"Sozlamalar va zaxira","Do'kon nomi, zaxira nusxa, boshqa telefonga o'tkazish")}${mi('mHelp','❓',"Qo'llanma","Qanday ishlatiladi, telefonga o'rnatish")}</div>
-  <div class="mut" style="text-align:center;margin-top:16px">Savdo · ma'lumotlar faqat shu telefonda saqlanadi</div>`;
-  $('#mExp',m).onclick=expSheet;$('#mHist',m).onclick=histSheet;$('#mSet',m).onclick=setSheet;$('#mHelp',m).onclick=helpSheet;
+  const cl=mi('mCloud','☁️','Bulut va sotuvchilar',SHOP?`${esc(SHOP.shopName||"Do'kon")} · ${SHOP.role==='owner'?'egasi':'sotuvchi'} · ${cloudOn?'🟢 ulangan':'⏳'}`:"Hamma qurilmada bir xil ma'lumot, sotuvchi qo'shish");
+  m.innerHTML=`<div class="card list menu" style="padding:2px 14px">${cl}${isSeller()?'':mi('mExp','💸','Xarajatlar',`Shu oy: ${som(mexp)}`)}${mi('mHist','🧾','Savdo tarixi',`${liveSales().length} ta sotuv${isSeller()?'':' · qaytarish shu yerda'}`)}${isSeller()?'':mi('mSet','⚙️',"Sozlamalar va zaxira","Do'kon nomi, zaxira nusxa")}${mi('mHelp','❓',"Qo'llanma","Qanday ishlatiladi, telefonga o'rnatish")}</div>
+  <div class="mut" style="text-align:center;margin-top:16px">Savdo · ${SHOP?"ma'lumotlar bulutda, hamma qurilmada bir xil":"ma'lumotlar faqat shu qurilmada saqlanadi"}</div>`;
+  $('#mCloud',m).onclick=cloudSheet;$('#mHist',m).onclick=histSheet;$('#mHelp',m).onclick=helpSheet;if(!isSeller()){$('#mExp',m).onclick=expSheet;$('#mSet',m).onclick=setSheet}
 }
 function expSheet(){
   let cat='ijara';
@@ -450,8 +459,8 @@ function saleSheet(s,after){
   const sh=sheet(`<h2>Sotuv · ${dstr(s.date)} ${tstr(s.date)}</h2>${s.returned?'<div class="badge b" style="margin-bottom:8px">Qaytarilgan</div>':''}
   <div class="card list" style="padding:2px 14px">${s.lines.map(l=>`<div class="li"><div class="grow"><div class="ttl">${esc(l.name)}</div><div class="mut">${esc(l.label)} · ${l.qty} × ${fmt(l.price)}</div></div><b>${fmt(l.qty*l.price)}</b></div>`).join('')}
   ${s.discount?`<div class="li"><div class="grow">Chegirma</div><b>−${fmt(s.discount)}</b></div>`:''}<div class="li"><div class="grow"><b>Jami</b></div><b>${som(s.total)}</b></div></div>
-  <div class="card list" style="padding:2px 14px"><div class="li"><div class="grow">To'lov</div><b>${PAY[s.pay]}</b></div>${c?`<div class="li"><div class="grow">Mijoz</div><b>${esc(c.name)}</b></div><div class="li"><div class="grow">Darhol to'ladi</div><b>${fmt(s.paid)}</b></div>`:''}<div class="li"><div class="grow">Foyda</div><b class="ok">${fmt(s.total-saleCost(s))}</b></div>${s.seller?`<div class="li"><div class="grow">Sotuvchi</div><b>${esc(s.seller)}</b></div>`:''}</div>
-  ${s.returned?'':'<button class="btn bad" id="ret">↩️ Qaytarish (tovar omborga qaytadi)</button>'}`);
+  <div class="card list" style="padding:2px 14px"><div class="li"><div class="grow">To'lov</div><b>${PAY[s.pay]}</b></div>${c?`<div class="li"><div class="grow">Mijoz</div><b>${esc(c.name)}</b></div><div class="li"><div class="grow">Darhol to'ladi</div><b>${fmt(s.paid)}</b></div>`:''}${isSeller()?'':`<div class="li"><div class="grow">Foyda</div><b class="ok">${fmt(s.total-saleCost(s))}</b></div>`}${s.seller?`<div class="li"><div class="grow">Sotuvchi</div><b>${esc(s.seller)}</b></div>`:''}</div>
+  ${s.returned||isSeller()?'':'<button class="btn bad" id="ret">↩️ Qaytarish (tovar omborga qaytadi)</button>'}`);
   const r=$('#ret',sh);if(r)r.onclick=()=>{if(!confirm('Bu sotuv qaytarilsinmi? Tovarlar omborga qaytadi, pul hisobotdan ayiriladi.'))return;applyStock(s.lines,1);s.returned=true;s.returnedAt=Date.now();save();closeSheet(sh);after&&after();render();toast('↩️ Qaytarildi')};
 }
 function setSheet(){
@@ -460,7 +469,8 @@ function setSheet(){
   <button class="btn sec" id="ex">⬇️ Zaxira faylini olish</button><label class="btn sec" style="margin-top:8px">⬆️ Zaxiradan tiklash<input type="file" id="im" accept=".json,application/json" hidden></label>
   <h3 style="margin:22px 0 4px">📱 Boshqa telefonga o'tkazish</h3><div class="mut">Bu telefonda "Zaxira faylini olish"ni bosing, faylni ikkinchi telefonga yuboring, u yerda shu ilovani ochib "Zaxiradan tiklash"ni bosing.</div>
   <button class="btn bad" id="wipe" style="margin-top:26px">🗑 Hamma ma'lumotni o'chirish</button>`);
-  $('#sv',sh).onclick=()=>{DB.settings.shop=$('#sn',sh).value.trim();DB.settings.seller=$('#ss',sh).value.trim();save();closeSheet(sh);render();toast('✓ Saqlandi')};
+  if(SHOP){$('#ss',sh).previousElementSibling.style.display='none';$('#ss',sh).style.display='none'}
+  $('#sv',sh).onclick=()=>{DB.settings.shop=$('#sn',sh).value.trim();if(SHOP){if(FB&&DB.settings.shop)FB.fs.updateDoc(FB.fs.doc(FB.db,'shops',SHOP.id),{name:DB.settings.shop}).catch(cloudErr)}else DB.settings.seller=$('#ss',sh).value.trim();save();closeSheet(sh);render();toast('✓ Saqlandi')};
   $('#ex',sh).onclick=async()=>{const d=new Date(),name=`savdo-zaxira-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`,blob=new Blob([JSON.stringify(DB)],{type:'application/json'});
     try{const f=new File([blob],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Savdo zaxira'});return}}catch(e){if(e&&e.name==='AbortError')return}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('✓ Zaxira saqlandi')};
@@ -474,12 +484,143 @@ function helpSheet(){
   <b>3. Qarzga savdo.</b> To'lovda "Qarzga"ni tanlang va mijozni yozing. Qarz "Qarzlar" bo'limida turadi. Mijoz to'lasa, "Qarzini to'ladi"ni bosing. Telefoni bo'lsa, SMS eslatma yuborish mumkin.<br><br>
   <b>4. Tovar keldi.</b> Tovarni ochib "Tovar keldi"ni bosing, nechta kelganini va kimdan olinganini yozing. Nasiyaga olgan bo'lsangiz, optomchiga qarzingiz o'zi yoziladi.<br><br>
   <b>5. Xarajat.</b> Ijara, yo'l haqi, ovqat kabilarni "Boshqa → Xarajatlar"ga yozing. Sof foyda shulardan keyin hisoblanadi.<br><br>
-  <b>6. Xato sotuv.</b> "Boshqa → Savdo tarixi"dan sotuvni ochib "Qaytarish"ni bosing, tovar omborga qaytadi.</div>
+  <b>6. Xato sotuv.</b> "Boshqa → Savdo tarixi"dan sotuvni ochib "Qaytarish"ni bosing, tovar omborga qaytadi.<br><br>
+  <b>7. Bulut va sotuvchilar.</b> "Boshqa → Bulut va sotuvchilar"da do'kon oching. Shundan keyin ma'lumotlar telefon va kompyuterda bir xil bo'ladi. Sotuvchiga kodni yuboring: u o'z telefonida "Menda kod bor"ni bosib ulanadi. Sotuvchi faqat sotadi va qoldiqni ko'radi, tannarx va foydani ko'rmaydi.</div>
   <div class="card" style="line-height:1.55"><b>📲 Telefonga o'rnatish</b><br><b>iPhone:</b> Safari'da oching → pastdagi "Ulashish" (□↑) → "Додому экрану / Add to Home Screen".<br><b>Android:</b> Chrome'da oching → tepadagi ⋮ → "Ilovani o'rnatish" yoki "Bosh ekranga qo'shish".<br><br>Internet bo'lmasa ham ishlaydi. Ma'lumotlar telefonning o'zida saqlanadi.</div>`);
 }
 
+/* ---------- BULUT (Firebase) ---------- */
+const FBV='11.0.2',FBC={apiKey:"AIzaSyBsIxoT5QNFI01lVZ_9Ff67cIgRtjWufDA",authDomain:"savdo-bozor.firebaseapp.com",projectId:"savdo-bozor",storageBucket:"savdo-bozor.firebasestorage.app",messagingSenderId:"936574157308",appId:"1:936574157308:web:d915bfe5db9be0c9957279"};
+const COLS=['items','sales','customers','debtPays','expenses','suppliers','purchases','supPays'];
+let FB=null,synced={},unsubs=[],members=[],codes=null,rT=null,cloudOn=false,errShown=0;
+const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.keys(v).sort().reduce((a,k)=>{if(v[k]!==undefined)a[k]=canon(v[k]);return a},{}):v;
+const sj=o=>JSON.stringify(canon(o));
+const rcode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';const r=crypto.getRandomValues(new Uint32Array(6));for(const x of r)s+=A[x%A.length];return s};
+const saveShop=()=>{if(SHOP)localStorage.setItem('savdo.shop',JSON.stringify(SHOP));else localStorage.removeItem('savdo.shop')};
+async function fbInit(){
+  if(FB)return FB;
+  const base=`https://www.gstatic.com/firebasejs/${FBV}/`;
+  const [a,au,fs]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+  const app=a.initializeApp(FBC),auth=au.getAuth(app);
+  let db;try{db=fs.initializeFirestore(app,{localCache:fs.persistentLocalCache({tabManager:fs.persistentMultipleTabManager()})})}catch(e){db=fs.getFirestore(app)}
+  await auth.authStateReady();
+  if(!auth.currentUser)await au.signInAnonymously(auth);
+  FB={au,fs,auth,db,uid:auth.currentUser.uid};return FB;
+}
+function cloudErr(e){console.warn(e);if(e&&e.code==='permission-denied'&&SHOP&&cloudOn){leaveShop(true);return}if(Date.now()-errShown>8000){errShown=Date.now();toast('⚠️ Bulut: '+(e&&e.code==='unavailable'?"internet yo'q, keyin o'zi yuboriladi":(e&&e.message||'xato')))}}
+const toDoc=(col,o)=>{if(col!=='items')return o;const q={};(o.variants||[]).forEach(v=>q[v.id]=+v.qty||0);return {...o,variants:(o.variants||[]).map(v=>({id:v.id,size:v.size||'',color:v.color||''})),q}};
+const fromDoc=(col,d)=>{if(col!=='items')return d;const q=d.q||{},o={...d};delete o.q;o.variants=(d.variants||[]).map(v=>({...v,qty:+q[v.id]||0}));return o};
+function cloudPush(){
+  if(!SHOP||!FB||!cloudOn)return;
+  const {fs,db}=FB,P=['shops',SHOP.id];DB.settings.seller=SHOP.name||'';
+  for(const col of COLS){
+    const S=synced[col]||(synced[col]={}),seen=new Set();
+    for(const o of DB[col]){
+      if(!o||!o.id)continue;seen.add(o.id);
+      const j=sj(o),old=S[o.id];if(old===j)continue;
+      const ref=fs.doc(db,...P,col,o.id),data=JSON.parse(j);let pr;
+      if(col==='items'&&old){
+        const po=JSON.parse(old),pq={};(po.variants||[]).forEach(v=>pq[v.id]=+v.qty||0);
+        const d=toDoc(col,data),q={};
+        for(const v of data.variants||[])q[v.id]=(v.id in pq)?fs.increment((+v.qty||0)-pq[v.id]):(+v.qty||0);
+        for(const k in pq)if(!(k in q))q[k]=fs.deleteField();
+        d.q=q;pr=fs.setDoc(ref,d,{merge:true});
+      }else pr=fs.setDoc(ref,toDoc(col,data));
+      pr.catch(cloudErr);S[o.id]=j;
+    }
+    for(const id of Object.keys(S))if(!seen.has(id)){fs.deleteDoc(fs.doc(db,...P,col,id)).catch(cloudErr);delete S[id]}
+  }
+}
+function laterRender(){clearTimeout(rT);rT=setTimeout(()=>{const a=document.activeElement;if(a&&a.closest&&a.closest('#main')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){a.addEventListener('blur',laterRender,{once:true});return}render()},250)}
+async function startCloud(){
+  stopCloud();
+  try{await fbInit()}catch(e){toast("⚠️ Bulutga ulanib bo'lmadi. Internetni tekshiring.");setTimeout(()=>{if(SHOP&&!cloudOn)startCloud()},15000);return}
+  const {fs,db}=FB,P=['shops',SHOP.id];synced={};cloudOn=true;
+  for(const col of COLS){
+    unsubs.push(fs.onSnapshot(fs.collection(db,...P,col),snap=>{
+      const S=synced[col]||(synced[col]={});let ch=false;
+      snap.docChanges().forEach(c=>{
+        const id=c.doc.id,arr=DB[col],i=arr.findIndex(x=>x.id===id),cur=i>=0?arr[i]:null;
+        const dirty=cur?sj(cur)!==S[id]:S[id]!==undefined;
+        if(c.type==='removed'){if(!dirty){if(cur)arr.splice(i,1);delete S[id];ch=true}return}
+        if(dirty)return;
+        const o=fromDoc(col,c.doc.data());o.id=id;
+        if(cur){for(const k of Object.keys(cur))if(!(k in o))delete cur[k];Object.assign(cur,o)}else arr.push(o);
+        S[id]=sj(cur||o);ch=true;
+      });
+      if(ch)laterRender();
+    },cloudErr));
+  }
+  unsubs.push(fs.onSnapshot(fs.doc(db,...P),d=>{if(!d.exists())return;const n=d.data().name||'';if(n!==SHOP.shopName){SHOP.shopName=n;saveShop()}DB.settings.shop=n;laterRender()},cloudErr));
+  unsubs.push(fs.onSnapshot(fs.collection(db,...P,'members'),s=>{members=s.docs.map(d=>({uid:d.id,...d.data()}));if(!members.find(m=>m.uid===FB.uid)&&!s.metadata.fromCache){leaveShop(true);return}document.dispatchEvent(new Event('members'))},cloudErr));
+  if(SHOP.role==='owner')unsubs.push(fs.onSnapshot(fs.doc(db,...P,'meta','codes'),d=>{codes=d.exists()?d.data():null;document.dispatchEvent(new Event('members'))},cloudErr));
+}
+function stopCloud(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];cloudOn=false;members=[];codes=null}
+async function newInvite(role){const {fs,db}=FB;for(let k=0;k<5;k++){const c=rcode(),ref=fs.doc(db,'invites',c);const ex=await fs.getDoc(ref).catch(()=>null);if(ex&&ex.exists())continue;await fs.setDoc(ref,{shop:SHOP.id,role});return c}throw new Error('kod')}
+async function createShop(name,me){
+  const F=await fbInit(),{fs,db}=F,id=rcode()+rcode();
+  await fs.setDoc(fs.doc(db,'shops',id),{owner:F.uid,name,createdAt:Date.now()});
+  await fs.setDoc(fs.doc(db,'shops',id,'members',F.uid),{role:'owner',name:me,code:'',joinedAt:Date.now()});
+  SHOP={id,role:'owner',name:me,shopName:name};
+  const oc=await newInvite('owner'),sc=await newInvite('seller');
+  await fs.setDoc(fs.doc(db,'shops',id,'meta','codes'),{owner:oc,seller:sc});
+  const mine=DB;saveShop();await startCloud();
+  for(const col of COLS)DB[col]=mine[col].slice();DB.settings.shop=name;cloudPush();render();
+}
+async function joinShop(code,me){
+  const F=await fbInit(),{fs,db}=F;
+  const inv=await fs.getDoc(fs.doc(db,'invites',code));
+  if(!inv.exists())throw new Error("Bunday kod yo'q");
+  const {shop,role}=inv.data();
+  await fs.setDoc(fs.doc(db,'shops',shop,'members',F.uid),{role,name:me,code,joinedAt:Date.now()});
+  const sd=await fs.getDoc(fs.doc(db,'shops',shop));
+  SHOP={id:shop,role,name:me,shopName:sd.exists()?sd.data().name||'':''};saveShop();
+  LOCAL=DB;DB=EMPTY();DB.settings={shop:SHOP.shopName,seller:me};cart=[];tab='sell';
+  await startCloud();render();
+}
+async function rotateSeller(){const {fs,db}=FB,old=codes&&codes.seller,nc=await newInvite('seller');await fs.setDoc(fs.doc(db,'shops',SHOP.id,'meta','codes'),{seller:nc},{merge:true});if(old)await fs.deleteDoc(fs.doc(db,'invites',old)).catch(()=>{});return nc}
+async function removeMember(m){const {fs,db}=FB;await fs.deleteDoc(fs.doc(db,'shops',SHOP.id,'members',m.uid));await rotateSeller()}
+function leaveShop(kicked){
+  stopCloud();SHOP=null;saveShop();synced={};DB=LOCAL||EMPTY();LOCAL=null;cart=[];tab='sell';
+  $$('.ov').forEach(o=>o.remove());render();
+  toast(kicked?"Do'kon egasi sizni chiqardi yoki ruxsat yo'q":"Do'kondan chiqdingiz");
+}
+function cloudSheet(){
+  if(!SHOP){
+    const sh=sheet(`<h2>☁️ Bulut va sotuvchilar</h2><div class="mut" style="line-height:1.5">Bulutga ulansangiz, ma'lumotlar internet orqali hamma qurilmangizda bir xil bo'ladi: telefonda sotsangiz, kompyuterda darrov ko'rinadi. Sotuvchilar ham o'z telefonidan kod bilan qo'shiladi.</div>
+    <h3 style="margin:18px 0 4px">🏪 Men do'kon egasiman</h3><div class="mut">Yangi do'kon ochiladi. Shu telefondagi hamma tovar va savdolar bulutga ko'chadi.</div>
+    <label>Do'kon nomi</label><input id="cn" value="${esc(DB.settings.shop)}" placeholder="Masalan: Umar kiyim do'koni"><label>Sizning ismingiz</label><input id="cm" value="${esc(DB.settings.seller)}" placeholder="Masalan: Umar">
+    <button class="btn" id="cc">☁️ Do'kon ochish</button>
+    <h3 style="margin:24px 0 4px">🔑 Menda kod bor</h3><div class="mut">Do'kon egasi bergan kodni yozing. Sotuvchi yoki egasining boshqa qurilmasi shu yo'l bilan ulanadi.</div>
+    <label>Ismingiz</label><input id="jm" placeholder="Masalan: Ali"><label>Kod</label><input id="jc" placeholder="Masalan: K7P2QX" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:2px">
+    <button class="btn sec" id="jj">🔑 Qo'shilish</button>`);
+    $('#cc',sh).onclick=async e=>{const n=$('#cn',sh).value.trim(),me=$('#cm',sh).value.trim();if(!n)return toast("Do'kon nomini yozing");if(!me)return toast('Ismingizni yozing');e.target.disabled=true;e.target.textContent='⏳ Ochilyapti...';try{await createShop(n,me);closeSheet(sh);toast("✓ Do'kon ochildi. Endi sotuvchi qo'shishingiz mumkin");cloudSheet()}catch(x){console.warn(x);e.target.disabled=false;e.target.textContent="☁️ Do'kon ochish";toast("⚠️ Bo'lmadi. Internetni tekshirib qayta urinib ko'ring")}};
+    $('#jj',sh).onclick=async e=>{const c=$('#jc',sh).value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''),me=$('#jm',sh).value.trim();if(!me)return toast('Ismingizni yozing');if(c.length<6)return toast("Kodni to'liq yozing");
+      const has=COLS.some(k=>DB[k].length);if(has&&!confirm("Shu qurilmadagi hozirgi ma'lumotlar ko'rinmay qoladi (o'chmaydi, do'kondan chiqsangiz qaytadi). Davom etilsinmi?"))return;
+      e.target.disabled=true;e.target.textContent='⏳ Ulanyapti...';try{await joinShop(c,me);closeSheet(sh);toast(`✓ ${esc(SHOP.shopName||"Do'kon")}ga ulandingiz`)}catch(x){console.warn(x);e.target.disabled=false;e.target.textContent="🔑 Qo'shilish";toast(x&&x.message==="Bunday kod yo'q"?"⚠️ Bunday kod yo'q. Egasidan qayta so'rang":"⚠️ Bo'lmadi. Internetni tekshiring")}};
+    return;
+  }
+  const own=SHOP.role==='owner';
+  const sh=sheet(`<h2>☁️ ${esc(SHOP.shopName||"Do'kon")}</h2><div class="mut" style="margin:-6px 0 10px">Siz: <b>${esc(SHOP.name)}</b> · ${own?'egasi':'sotuvchi'} · <span id="cst">${cloudOn?'🟢 ulangan':'⏳ ulanmoqda'}</span></div><div id="cb"></div>
+  <button class="btn bad sm" id="lv" style="margin-top:24px">🚪 Do'kondan chiqish (shu qurilmada)</button>`);
+  const draw=()=>{if(!sh.isConnected)return document.removeEventListener('members',draw);
+    const ml=members.slice().sort((a,b)=>(a.role==='owner'?0:1)-(b.role==='owner'?0:1)||(a.joinedAt||0)-(b.joinedAt||0));
+    $('#cb',sh).innerHTML=(own?`<div class="card"><b>👥 Sotuvchi qo'shish</b><div class="mut" style="margin:4px 0 8px">Sotuvchi o'z telefonida shu ilovani ochadi → Boshqa → Bulut → "Menda kod bor" → ismi va shu kodni yozadi.</div><div class="big" style="letter-spacing:4px;text-align:center">${codes?esc(codes.seller):'...'}</div><div class="tbtn"><button class="btn sec sm" id="shc">📤 Kodni yuborish</button><button class="btn sec sm" id="rc">🔄 Yangi kod</button></div></div>
+    <div class="card"><b>💻 O'zingizning boshqa qurilmangiz</b><div class="mut" style="margin:4px 0 8px">Kompyuter yoki ikkinchi telefoningizni egasi sifatida ulash uchun shu kod. Uni hech kimga bermang.</div><div class="big" style="letter-spacing:4px;text-align:center">${codes?esc(codes.owner):'...'}</div></div>`:'')+
+    `<div class="card"><b>Do'kondagilar</b><div class="list">${ml.map(m=>`<div class="li"><div class="th">${m.role==='owner'?'👑':'🧑'}</div><div class="grow"><div class="ttl">${esc(m.name||'—')}${m.uid===FB.uid?' <span class="badge">siz</span>':''}</div><div class="mut">${m.role==='owner'?'egasi':'sotuvchi'} · ${dstr(m.joinedAt||Date.now())}dan</div></div>${own&&m.uid!==FB.uid?`<button class="btn bad sm" data-rm="${m.uid}" style="width:auto;margin:0;padding:8px 12px">Chiqarish</button>`:''}</div>`).join('')||'<div class="mut">Yuklanmoqda...</div>'}</div></div>`;
+    $('#cst',sh).textContent=cloudOn?'🟢 ulangan':'⏳ ulanmoqda';
+    const shc=$('#shc',sh);if(shc)shc.onclick=async()=>{const t=`Savdo ilovasi: ${location.origin+location.pathname}\nBoshqa → Bulut → "Menda kod bor" → kod: ${codes&&codes.seller}`;try{if(navigator.share){await navigator.share({text:t});return}}catch(x){if(x&&x.name==='AbortError')return}try{await navigator.clipboard.writeText(t);toast('✓ Nusxa olindi')}catch(x){prompt('Nusxa oling:',t)}};
+    const rc=$('#rc',sh);if(rc)rc.onclick=async()=>{if(!confirm("Eski kod ishlamay qoladi. Yangi kod olinsinmi?"))return;try{await rotateSeller();toast('✓ Yangi kod')}catch(x){cloudErr(x)}};
+    $$('[data-rm]',sh).forEach(b=>b.onclick=async()=>{const m=members.find(x=>x.uid===b.dataset.rm);if(!m||!confirm(`${m.name} do'kondan chiqarilsinmi? U endi hech narsani ko'rmaydi. Sotuvchi kodi ham yangilanadi.`))return;try{await removeMember(m);toast(`✓ ${esc(m.name)} chiqarildi`)}catch(x){cloudErr(x)}});
+  };
+  document.addEventListener('members',draw);draw();
+  $('#lv',sh).onclick=()=>{if(!confirm(own?"Shu qurilma do'kondan uziladi. Ma'lumotlar bulutda qoladi, qaytish uchun egasi kodi kerak bo'ladi. Davom etilsinmi?":"Do'kondan chiqasizmi? Qaytish uchun egasidan yangi kod so'raysiz."))return;
+    if(!own&&FB)FB.fs.deleteDoc(FB.fs.doc(FB.db,'shops',SHOP.id,'members',FB.uid)).catch(()=>{});
+    closeSheet(sh);leaveShop(false)};
+}
+
 /* ---------- Ishga tushirish ---------- */
-load().then(()=>{render();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}});
+load().then(()=>{render();if(SHOP)startCloud();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 })();
 </script>
