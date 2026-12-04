@@ -217,7 +217,9 @@ function bindNew(m){$$('[data-newitem]',m).forEach(b=>b.onclick=()=>itemForm())}
 
 /* ---------- SOTUV ---------- */
 function rSell(m){
-  m.innerHTML=`<input id="q" type="search" placeholder="🔍 Tovar qidirish..." value="${esc(q)}">${catChips()}<div id="lst"></div>`;
+  const no=newOrders();
+  m.innerHTML=`${no?`<button class="btn" id="ordb" style="margin:0 0 10px">🛍 ${no} ta yangi onlayn buyurtma ›</button>`:''}<input id="q" type="search" placeholder="🔍 Tovar qidirish..." value="${esc(q)}">${catChips()}<div id="lst"></div>`;
+  if(no)$('#ordb',m).onclick=ordSheet;
   const fill=()=>{const items=filtItems();$('#lst',m).innerHTML=items.length?`<div class="grid">${items.map(it=>{const n=itemQty(it);return `<button class="it" data-id="${it.id}"><div class="ph">${thumb(it)}</div><div class="in"><div class="nm">${esc(it.name)}</div><div class="pr">${fmt(it.price)}</div><div class="mut ${n<=0?'bad':isLow(it)?'low':''}">${n<=0?'Tugagan':n+' dona'}</div></div></button>`}).join('')}</div>`:noItems();$$('.it',m).forEach(b=>b.onclick=()=>pick(byId(b.dataset.id)));bindNew(m)};
   bindTop(m,fill);fill();
 }
@@ -301,7 +303,7 @@ function itemForm(it){
   let photo=it.photo,rows=it.variants.map(v=>({...v}));if(!rows.length)rows=[{id:uid(),size:'',color:'',qty:''}];
   const sh=sheet(`<h2>${isNew?'Yangi tovar':'Tovarni tahrirlash'}</h2>
   <label class="phpick" id="php">${photo?`<img src="${photo}">`:'<span style="font-size:34px">📷</span><span>Rasmga olish yoki tanlash</span>'}<input type="file" accept="image/*" id="phf" hidden></label>
-  ${photo?'<button class="btn bad sm" id="phd" style="margin-top:6px">Rasmni olib tashlash</button>':''}
+  ${photo?'<button class="btn bad sm" id="phd" style="margin-top:6px">Rasmni olib tashlash</button>':''}<div class="mut" style="font-size:12px;margin-top:4px">💡 Kiyimni oq choyshab yoki bir xil rangli polga yoyib, tepadan rasmga oling. Shunda onlayn vitrinada xaridor uni kamerada "kiyib ko'ra" oladi.</div>
   <label>Nomi</label><input id="fn" value="${esc(it.name)}" placeholder="Masalan: Qora kurtka (Turkiya)">
   <label>Turi</label><select id="fc">${CATS.map(c=>`<option value="${c[0]}" ${c[0]===it.cat?'selected':''}>${c[2]} ${c[1]}</option>`).join('')}</select>
   <div class="row"><div><label>Olingan narx (1 dona)</label><input id="fco" class="money" inputmode="numeric" value="${it.cost?fmt(it.cost):''}" placeholder="0"></div><div><label>Sotish narxi</label><input id="fp" class="money" inputmode="numeric" value="${it.price?fmt(it.price):''}" placeholder="0"></div></div>
@@ -435,9 +437,10 @@ function rMore(m){
   const mi=(id,ic,t,s)=>`<div class="li tap" id="${id}"><div class="th">${ic}</div><div class="grow"><div class="ttl">${t}</div><div class="mut">${s}</div></div><span class="mut">›</span></div>`;
   const mexp=DB.expenses.filter(e=>e.date>=new Date(new Date().getFullYear(),new Date().getMonth(),1).getTime()).reduce((a,e)=>a+e.amount,0);
   const cl=mi('mCloud','☁️','Bulut va sotuvchilar',SHOP?`${esc(SHOP.shopName||"Do'kon")} · ${SHOP.role==='owner'?'egasi':'sotuvchi'} · ${cloudOn?'🟢 ulangan':'⏳'}`:"Hamma qurilmada bir xil ma'lumot, sotuvchi qo'shish");
-  m.innerHTML=`<div class="card list menu" style="padding:2px 14px">${cl}${isSeller()?'':mi('mExp','💸','Xarajatlar',`Shu oy: ${som(mexp)}`)}${mi('mHist','🧾','Savdo tarixi',`${liveSales().length} ta sotuv${isSeller()?'':' · qaytarish shu yerda'}`)}${isSeller()?'':mi('mSet','⚙️',"Sozlamalar va zaxira","Do'kon nomi, zaxira nusxa")}${mi('mHelp','❓',"Qo'llanma","Qanday ishlatiladi, telefonga o'rnatish")}</div>
+  const no=newOrders(),vt=mi('mVit','🛍','Onlayn vitrina'+(no?` <span class="badge">${no} yangi</span>`:''),isSeller()?'Xaridorlardan kelgan buyurtmalar':vitInfo?"🟢 ochiq · kiyib ko'rish va buyurtma":"Xaridor telefonda ko'radi, kiyib ko'radi, buyurtma beradi");
+  m.innerHTML=`<div class="card list menu" style="padding:2px 14px">${cl}${vt}${isSeller()?'':mi('mExp','💸','Xarajatlar',`Shu oy: ${som(mexp)}`)}${mi('mHist','🧾','Savdo tarixi',`${liveSales().length} ta sotuv${isSeller()?'':' · qaytarish shu yerda'}`)}${isSeller()?'':mi('mSet','⚙️',"Sozlamalar va zaxira","Do'kon nomi, zaxira nusxa")}${mi('mHelp','❓',"Qo'llanma","Qanday ishlatiladi, telefonga o'rnatish")}</div>
   <div class="mut" style="text-align:center;margin-top:16px">Savdo · ${SHOP?"ma'lumotlar bulutda, hamma qurilmada bir xil":"ma'lumotlar faqat shu qurilmada saqlanadi"}</div>`;
-  $('#mCloud',m).onclick=cloudSheet;$('#mHist',m).onclick=histSheet;$('#mHelp',m).onclick=helpSheet;if(!isSeller()){$('#mExp',m).onclick=expSheet;$('#mSet',m).onclick=setSheet}
+  $('#mCloud',m).onclick=cloudSheet;$('#mVit',m).onclick=vitSheet;$('#mHist',m).onclick=histSheet;$('#mHelp',m).onclick=helpSheet;if(!isSeller()){$('#mExp',m).onclick=expSheet;$('#mSet',m).onclick=setSheet}
 }
 function expSheet(){
   let cat='ijara';
@@ -485,8 +488,9 @@ function helpSheet(){
   <b>4. Tovar keldi.</b> Tovarni ochib "Tovar keldi"ni bosing, nechta kelganini va kimdan olinganini yozing. Nasiyaga olgan bo'lsangiz, optomchiga qarzingiz o'zi yoziladi.<br><br>
   <b>5. Xarajat.</b> Ijara, yo'l haqi, ovqat kabilarni "Boshqa → Xarajatlar"ga yozing. Sof foyda shulardan keyin hisoblanadi.<br><br>
   <b>6. Xato sotuv.</b> "Boshqa → Savdo tarixi"dan sotuvni ochib "Qaytarish"ni bosing, tovar omborga qaytadi.<br><br>
-  <b>7. Bulut va sotuvchilar.</b> "Boshqa → Bulut va sotuvchilar"da do'kon oching. Shundan keyin ma'lumotlar telefon va kompyuterda bir xil bo'ladi. Sotuvchiga kodni yuboring: u o'z telefonida "Menda kod bor"ni bosib ulanadi. Sotuvchi faqat sotadi va qoldiqni ko'radi, tannarx va foydani ko'rmaydi.</div>
-  <div class="card" style="line-height:1.55"><b>📲 Telefonga o'rnatish</b><br><b>iPhone:</b> Safari'da oching → pastdagi "Ulashish" (□↑) → "Додому экрану / Add to Home Screen".<br><b>Android:</b> Chrome'da oching → tepadagi ⋮ → "Ilovani o'rnatish" yoki "Bosh ekranga qo'shish".<br><br>Internet bo'lmasa ham ishlaydi. Ma'lumotlar telefonning o'zida saqlanadi.</div>`);
+  <b>7. Bulut va sotuvchilar.</b> "Boshqa → Bulut va sotuvchilar"da do'kon oching. Shundan keyin ma'lumotlar telefon va kompyuterda bir xil bo'ladi. Sotuvchiga kodni yuboring: u o'z telefonida "Menda kod bor"ni bosib ulanadi. Sotuvchi faqat sotadi va qoldiqni ko'radi, tannarx va foydani ko'rmaydi.<br><br>
+  <b>8. Onlayn vitrina.</b> "Boshqa → Onlayn vitrina"da telefon va manzilni yozib vitrinani oching. Havolani xaridorlarga yuboring: ular tovarlarni ko'radi, telefon kamerasida kiyimni ustiga qo'yib "kiyib ko'radi" va buyurtma beradi. Buyurtma "Sotuv" bo'limida chiqadi, "Savatga"ni bossangiz savatga tushadi.</div>
+  <div class="card" style="line-height:1.55"><b>📲 Telefonga o'rnatish</b><br><b>iPhone:</b> Safari'da oching → pastdagi "Ulashish" (□↑) → "Bosh ekranga qo'shish" (Add to Home Screen).<br><b>Android:</b> Chrome'da oching → tepadagi ⋮ → "Ilovani o'rnatish" yoki "Bosh ekranga qo'shish".<br><br>Internet bo'lmasa ham ishlaydi. Ma'lumotlar telefonning o'zida saqlanadi.</div>`);
 }
 
 /* ---------- BULUT (Firebase) ---------- */
@@ -530,6 +534,7 @@ function cloudPush(){
     }
     for(const id of Object.keys(S))if(!seen.has(id)){fs.deleteDoc(fs.doc(db,...P,col,id)).catch(cloudErr);delete S[id]}
   }
+  pubLater();
 }
 function laterRender(){clearTimeout(rT);rT=setTimeout(()=>{const a=document.activeElement;if(a&&a.closest&&a.closest('#main')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){a.addEventListener('blur',laterRender,{once:true});return}render()},250)}
 async function startCloud(){
@@ -548,14 +553,15 @@ async function startCloud(){
         if(cur){for(const k of Object.keys(cur))if(!(k in o))delete cur[k];Object.assign(cur,o)}else arr.push(o);
         S[id]=sj(cur||o);ch=true;
       });
-      if(ch)laterRender();
+      if(ch){laterRender();if(col==='items')pubLater()}
     },cloudErr));
   }
   unsubs.push(fs.onSnapshot(fs.doc(db,...P),d=>{if(!d.exists())return;const n=d.data().name||'';if(n!==SHOP.shopName){SHOP.shopName=n;saveShop()}DB.settings.shop=n;laterRender()},cloudErr));
   unsubs.push(fs.onSnapshot(fs.collection(db,...P,'members'),s=>{members=s.docs.map(d=>({uid:d.id,...d.data()}));if(!members.find(m=>m.uid===FB.uid)&&!s.metadata.fromCache){leaveShop(true);return}document.dispatchEvent(new Event('members'))},cloudErr));
+  vitListen();
   if(SHOP.role==='owner')unsubs.push(fs.onSnapshot(fs.doc(db,...P,'meta','codes'),d=>{codes=d.exists()?d.data():null;document.dispatchEvent(new Event('members'))},cloudErr));
 }
-function stopCloud(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];cloudOn=false;members=[];codes=null}
+function stopCloud(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];cloudOn=false;members=[];codes=null;ORD=[];vitInfo=null;pubDocs={};pubReady=false}
 async function newInvite(role){const {fs,db}=FB;for(let k=0;k<5;k++){const c=rcode(),ref=fs.doc(db,'invites',c);const ex=await fs.getDoc(ref).catch(()=>null);if(ex&&ex.exists())continue;await fs.setDoc(ref,{shop:SHOP.id,role});return c}throw new Error('kod')}
 async function createShop(name,me){
   const F=await fbInit(),{fs,db}=F,id=rcode()+rcode();
@@ -617,6 +623,119 @@ function cloudSheet(){
   $('#lv',sh).onclick=()=>{if(!confirm(own?"Shu qurilma do'kondan uziladi. Ma'lumotlar bulutda qoladi, qaytish uchun egasi kodi kerak bo'ladi. Davom etilsinmi?":"Do'kondan chiqasizmi? Qaytish uchun egasidan yangi kod so'raysiz."))return;
     if(!own&&FB)FB.fs.deleteDoc(FB.fs.doc(FB.db,'shops',SHOP.id,'members',FB.uid)).catch(()=>{});
     closeSheet(sh);leaveShop(false)};
+}
+
+/* ---------- ONLAYN VITRINA va BUYURTMALAR ---------- */
+const TRY={koylak:'top',futbolka:'top',kurtka:'top',bolalar:'top',ayollar:'dress',shim:'bottom'};
+let ORD=[],vitInfo=null,pubDocs={},pubReady=false,pubT=null,pubBusy=false,pubAgain=false,ordInit=false;
+const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(Math.imul(h,33)^s.charCodeAt(i))>>>0;return h.toString(36)+s.length.toString(36)};
+const vitUrl=()=>location.origin+location.pathname.replace(/[^/]*$/,'')+'dokon.html?d='+SHOP.id;
+const newOrders=()=>ORD.filter(o=>o.status==='new').length;
+function cutout(src){return new Promise(res=>{const img=new Image();img.onload=()=>{try{
+  const M=360,k=Math.min(1,M/Math.max(img.width,img.height)),w=Math.round(img.width*k),h=Math.round(img.height*k);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,w,h);
+  const d=x.getImageData(0,0,w,h),p=d.data,N=w*h,brd=[];
+  for(let i=0;i<w;i++)brd.push(i,(h-1)*w+i);for(let j=1;j<h-1;j++)brd.push(j*w,j*w+w-1);
+  const med=f=>brd.map(i=>p[i*4+f]).sort((a,b)=>a-b)[brd.length>>1],R=med(0),G=med(1),B=med(2),T=46*46;
+  const near=i=>{const a=p[i*4]-R,b=p[i*4+1]-G,e=p[i*4+2]-B;return a*a+b*b+e*e<T};
+  if(brd.filter(near).length<brd.length*.6)return res('');
+  const bg=new Uint8Array(N),st=brd.slice();
+  while(st.length){const i=st.pop();if(bg[i]||!near(i))continue;bg[i]=1;const xx=i%w,yy=(i/w)|0;if(xx>0)st.push(i-1);if(xx<w-1)st.push(i+1);if(yy>0)st.push(i-w);if(yy<h-1)st.push(i+w)}
+  let fg=0,x0=w,y0=h,x1=0,y1=0;
+  for(let i=0;i<N;i++){if(bg[i]){p[i*4+3]=0;continue}const xx=i%w,yy=(i/w)|0;
+    if((xx>0&&bg[i-1])||(xx<w-1&&bg[i+1])||(yy>0&&bg[i-w])||(yy<h-1&&bg[i+w]))p[i*4+3]=140;
+    fg++;if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}
+  for(let i=0;i<N;i++){if(p[i*4+3]!==255)continue;const xx=i%w,yy=(i/w)|0;if((xx>0&&p[(i-1)*4+3]===140)||(xx<w-1&&p[(i+1)*4+3]===140)||(yy>0&&p[(i-w)*4+3]===140)||(yy<h-1&&p[(i+w)*4+3]===140))p[i*4+3]=215}
+  if(fg<N*.08||fg>N*.92)return res('');
+  x.putImageData(d,0,0);const o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;
+  o.getContext('2d').drawImage(c,x0,y0,o.width,o.height,0,0,o.width,o.height);res(o.toDataURL('image/png'))}catch(e){res('')}};img.onerror=()=>res('');img.src=src})}
+function vitListen(){
+  const {fs,db}=FB,P=['shops',SHOP.id];pubDocs={};pubReady=false;ordInit=false;ORD=[];vitInfo=null;
+  unsubs.push(fs.onSnapshot(fs.collection(db,...P,'pub'),s=>{
+    s.docChanges().forEach(c=>{const id=c.doc.id;if(id==='info'){vitInfo=c.type==='removed'?null:c.doc.data();return}if(c.type==='removed')delete pubDocs[id];else pubDocs[id]=c.doc.data()});
+    if(!s.metadata.fromCache)pubReady=true;document.dispatchEvent(new Event('orders'));pubLater()},cloudErr));
+  unsubs.push(fs.onSnapshot(fs.collection(db,...P,'orders'),s=>{
+    const first=!ordInit;if(!s.metadata.fromCache)ordInit=true;
+    if(!first)s.docChanges().forEach(c=>{const o=c.doc.data();if(c.type==='added'&&o.status==='new'){toast(`🛍 Yangi buyurtma: ${esc(o.name)} · ${som(o.total)}`);vib([30,60,30])}});
+    ORD=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0));laterRender();document.dispatchEvent(new Event('orders'))},cloudErr));
+}
+function pubLater(){clearTimeout(pubT);pubT=setTimeout(pubSync,1200)}
+async function pubSync(){
+  if(!SHOP||!FB||!cloudOn||!vitInfo||!pubReady)return;
+  if(pubBusy){pubAgain=true;return}pubBusy=true;
+  try{
+    const {fs,db}=FB,P=['shops',SHOP.id],sn=SHOP.shopName||DB.settings.shop||'';
+    if(vitInfo.name!==sn)fs.setDoc(fs.doc(db,...P,'pub','info'),{name:sn},{merge:true}).catch(cloudErr);
+    const seen=new Set();
+    for(const it of DB.items.slice()){
+      seen.add(it.id);
+      const base={name:it.name,cat:it.cat,price:+it.price||0,vars:it.variants.map(v=>({id:v.id,size:v.size||'',color:v.color||'',ok:(+v.qty||0)>0}))};
+      const ph=it.photo?hsh(it.photo):'',tk=ph+(TRY[it.cat]&&ph?'1':'0'),sig=hsh(sj(base))+tk,cur=pubDocs[it.id];
+      if(cur&&cur.sig===sig)continue;
+      let t=!!(cur&&cur.t&&cur.tk===tk);
+      if(!cur||cur.tk!==tk){
+        t=false;
+        if(it.photo&&TRY[it.cat]){const png=await cutout(it.photo);if(png){fs.setDoc(fs.doc(db,...P,'try',it.id),{png}).catch(cloudErr);t=true}}
+        if(!t&&cur&&cur.t)fs.deleteDoc(fs.doc(db,...P,'try',it.id)).catch(()=>{});
+      }
+      const d={...base,photo:it.photo||'',tk,sig,t,at:Date.now()};pubDocs[it.id]=d;
+      fs.setDoc(fs.doc(db,...P,'pub',it.id),d).catch(cloudErr);
+    }
+    for(const id of Object.keys(pubDocs))if(!seen.has(id)){const had=pubDocs[id].t;delete pubDocs[id];fs.deleteDoc(fs.doc(db,...P,'pub',id)).catch(()=>{});if(had)fs.deleteDoc(fs.doc(db,...P,'try',id)).catch(()=>{})}
+  }catch(e){cloudErr(e)}finally{pubBusy=false;if(pubAgain){pubAgain=false;pubLater()}}
+}
+async function vitOff(){
+  const {fs,db}=FB,P=['shops',SHOP.id];
+  await fs.deleteDoc(fs.doc(db,...P,'pub','info'));
+  for(const id of Object.keys(pubDocs)){fs.deleteDoc(fs.doc(db,...P,'pub',id)).catch(()=>{});if(pubDocs[id].t)fs.deleteDoc(fs.doc(db,...P,'try',id)).catch(()=>{})}
+  pubDocs={};
+}
+async function shareText(t){try{if(navigator.share){await navigator.share({text:t});return}}catch(x){if(x&&x.name==='AbortError')return}try{await navigator.clipboard.writeText(t);toast('✓ Nusxa olindi')}catch(x){prompt('Nusxa oling:',t)}}
+function vitSheet(){
+  if(!SHOP){const sh=sheet(`<h2>🛍 Onlayn vitrina</h2><div class="card" style="line-height:1.55">Xaridorlar telefonidan do'koningiz tovarlarini ko'radi, kamerada <b>kiyib ko'radi</b> va buyurtma beradi. Buyurtma shu ilovaga darrov tushadi.<br><br>Buning uchun avval do'koningizni bulutga ulang.</div><button class="btn" id="go">☁️ Bulutga ulash</button>`);$('#go',sh).onclick=()=>{closeSheet(sh);cloudSheet()};return}
+  if(isSeller())return ordSheet();
+  const I=vitInfo||{},on=!!vitInfo,no=newOrders();
+  const sh=sheet(`<h2>🛍 Onlayn vitrina</h2>
+  <div class="mut" style="line-height:1.5;margin-bottom:8px">Xaridor havolani ochadi → tovarlaringizni, narxini, qaysi o'lcham borligini ko'radi → kamerada <b>kiyib ko'radi</b> → buyurtma beradi. Buyurtma shu yerga tushadi. Tannarx va foyda xaridorga ko'rinmaydi.</div>
+  ${on?`<div class="card"><b>🟢 Vitrina ochiq</b><div class="mut" style="word-break:break-all;margin:6px 0 8px">${esc(vitUrl())}</div><div class="tbtn"><button class="btn sm" id="vs">📤 Havolani yuborish</button><button class="btn sec sm" id="vo">👀 Ochib ko'rish</button></div></div>
+  <button class="btn ${no?'':'sec'}" id="vord">🛍 Buyurtmalar${no?` · ${no} ta yangi`:` (${ORD.length})`}</button>`:''}
+  <h3 style="margin:18px 0 4px">${on?"Do'kon ma'lumotlari":"Vitrinani ochish"}</h3>
+  <label>Telefon (xaridor qo'ng'iroq qiladi)</label><input id="vp" type="tel" inputmode="tel" value="${esc(I.phone||'')}" placeholder="+998 90 123 45 67">
+  <label>Manzil</label><input id="va" value="${esc(I.addr||'')}" placeholder="Masalan: Abu Saxiy bozori, 3-qator, 45-do'kon">
+  <label>Telegram (ixtiyoriy)</label><input id="vt" value="${esc(I.tg||'')}" placeholder="@username">
+  <button class="btn" id="vsv">${on?'✓ Saqlash':'🛍 Vitrinani ochish'}</button>
+  ${on?`<button class="btn bad sm" id="voff" style="margin-top:18px">Vitrinani yopish</button>`:''}
+  <div class="mut" style="font-size:12px;line-height:1.5;margin-top:14px">💡 "Kiyib ko'rish" ishlashi uchun kiyimni oq choyshab yoki bir xil rangli polga yoyib, tepadan rasmga oling. Ko'ylak, futbolka, kurtka, shim va ayollar kiyimida ishlaydi.</div>`);
+  $('#vsv',sh).onclick=async e=>{const phone=$('#vp',sh).value.trim();if(phone.replace(/\D/g,'').length<7)return toast('Telefon raqamini yozing');
+    e.target.disabled=true;try{await Promise.race([FB.fs.setDoc(FB.fs.doc(FB.db,'shops',SHOP.id,'pub','info'),{name:SHOP.shopName||DB.settings.shop||'',phone,addr:$('#va',sh).value.trim(),tg:$('#vt',sh).value.trim().replace(/^@/,''),at:Date.now()}),new Promise(r=>setTimeout(r,4000))]);
+      toast(on?'✓ Saqlandi':"✓ Vitrina ochildi! Havolani xaridorlarga yuboring");closeSheet(sh);setTimeout(()=>{pubLater();vitSheet()},500)}catch(x){e.target.disabled=false;cloudErr(x)}};
+  if(on){
+    $('#vs',sh).onclick=()=>shareText(`${SHOP.shopName||"Do'konimiz"} — onlayn vitrina. Kiyimlarni telefoningizda kiyib ko'ring va buyurtma bering:\n${vitUrl()}`);
+    $('#vo',sh).onclick=()=>window.open(vitUrl(),'_blank');
+    $('#vord',sh).onclick=ordSheet;
+    $('#voff',sh).onclick=async()=>{if(!confirm("Vitrina yopilsinmi? Havola ishlamay qoladi. Keyin qayta ochsangiz bo'ladi."))return;try{await vitOff();closeSheet(sh);toast('Vitrina yopildi')}catch(x){cloudErr(x)}};
+  }
+}
+function ordSheet(){
+  const sh=sheet(`<h2>🛍 Onlayn buyurtmalar</h2><div id="ol"></div>`);
+  const ST={new:'<span class="badge">🆕 yangi</span>',done:'<span class="badge w" style="color:var(--ok)">✓ bajarildi</span>',cancel:'<span class="badge b">✕ bekor</span>'};
+  const setSt=(id,status)=>FB.fs.updateDoc(FB.fs.doc(FB.db,'shops',SHOP.id,'orders',id),{status}).catch(cloudErr);
+  const draw=()=>{if(!sh.isConnected)return document.removeEventListener('orders',draw);
+    const L=ORD.slice(0,50);
+    $('#ol',sh).innerHTML=L.length?L.map(o=>`<div class="card"><div class="row" style="align-items:flex-start;gap:8px"><div class="grow"><b>${esc(o.name)}</b> ${ST[o.status]||''}<div class="mut">${dayName(o.at)}, ${tstr(o.at)} · <a href="${telLink(o.phone)}">📞 ${esc(o.phone)}</a></div></div><b style="white-space:nowrap;flex:none">${som(o.total)}</b></div>
+      <div class="mut" style="margin-top:8px;line-height:1.55">${(o.lines||[]).map(l=>`• ${esc(l.name)} — ${esc([l.size,l.color].filter(Boolean).join(' · ')||'Standart')} × ${+l.qty||0}`).join('<br>')}</div>${o.note?`<div style="margin-top:6px">💬 ${esc(o.note)}</div>`:''}
+      <div class="tbtn">${o.status==='new'?`<button class="btn sm" data-cart="${o.id}">🛒 Savatga</button><button class="btn sec sm" data-done="${o.id}">✓ Bajarildi</button><button class="btn bad sm" data-cn="${o.id}">✕ Bekor</button>`:`<button class="btn bad sm" data-del="${o.id}">🗑 O'chirish</button>`}</div></div>`).join(''):`<div class="empty"><b>🛍</b>Hali buyurtma yo'q.<div>Vitrina havolasini xaridorlarga yuboring.</div></div>`;
+    $$('[data-done]',sh).forEach(b=>b.onclick=()=>setSt(b.dataset.done,'done'));
+    $$('[data-cn]',sh).forEach(b=>b.onclick=()=>{if(confirm('Buyurtma bekor qilinsinmi?'))setSt(b.dataset.cn,'cancel')});
+    $$('[data-del]',sh).forEach(b=>b.onclick=()=>FB.fs.deleteDoc(FB.fs.doc(FB.db,'shops',SHOP.id,'orders',b.dataset.del)).catch(cloudErr));
+    $$('[data-cart]',sh).forEach(b=>b.onclick=()=>{const o=ORD.find(x=>x.id===b.dataset.cart);if(!o)return;let miss=0;
+      for(const l of o.lines||[]){const it=byId(l.id),v=it&&it.variants.find(x=>x.id===l.vid),q=Math.floor(+l.qty||0);
+        if(!it||!v||q<=0||(+v.qty||0)-inCart(v.id)<q){miss++;continue}
+        cart.push({itemId:it.id,varId:v.id,name:it.name,label:vLabel(v),qty:q,price:+l.price||+it.price||0,cost:+it.cost||0})}
+      setSt(o.id,'done');$$('.ov').forEach(x=>x.remove());tab='sell';render();
+      if(miss)toast(`⚠️ ${miss} ta tovar omborda yetarli emas, savatga qo'shilmadi`);if(cart.length)checkout()});
+  };
+  document.addEventListener('orders',draw);draw();
 }
 
 /* ---------- Ishga tushirish ---------- */

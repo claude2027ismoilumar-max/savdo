@@ -34,6 +34,29 @@ service cloud.firestore {
         allow delete: if isOwner(s) || (signed() && u == request.auth.uid);
       }
 
+      match /pub/{id} {
+        allow read: if true;
+        allow write: if isMem(s);
+      }
+
+      match /try/{id} {
+        allow read: if true;
+        allow write: if isMem(s);
+      }
+
+      match /orders/{id} {
+        allow read, update, delete: if isMem(s);
+        allow create: if exists(/databases/$(db)/documents/shops/$(s)/pub/info)
+          && request.resource.data.keys().hasOnly(['name', 'phone', 'note', 'lines', 'total', 'at', 'status'])
+          && request.resource.data.status == 'new'
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+          && request.resource.data.phone is string && request.resource.data.phone.size() >= 7 && request.resource.data.phone.size() <= 30
+          && request.resource.data.note is string && request.resource.data.note.size() <= 300
+          && request.resource.data.lines is list && request.resource.data.lines.size() > 0 && request.resource.data.lines.size() <= 30
+          && request.resource.data.total is number
+          && request.resource.data.at is number;
+      }
+
       match /meta/{d} {
         allow read, write: if isOwner(s);
       }
